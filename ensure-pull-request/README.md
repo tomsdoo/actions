@@ -1,4 +1,4 @@
-# tomsdoo/private-actions/ensure-pull-request
+# tomsdoo/actions/ensure-pull-request
 
 example
 ``` yaml
