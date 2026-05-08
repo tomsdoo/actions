@@ -1,0 +1,53 @@
+name: describe commits on PR
+description: describe commits on PR
+
+inputs:
+  pr-number:
+    required: true
+    type: number
+
+outputs:
+  result:
+    value: "ok"
+
+runs:
+  using: composite
+  steps:
+    - name: describe commits on PR
+      uses: actions/github-script@v8
+      with:
+        script: |
+          const [owner, repo] = `${{ github.repository }}`.split("/");
+          const prNumber = ${{ inputs.pr-number }};
+          const { data: pr } = await github.rest.pulls.get({
+            owner,
+            repo,
+            pull_number: prNumber,
+          });
+          const { data: commits } = await github.rest.pulls.listCommits({
+            owner,
+            repo,
+            pull_number: pr.number,
+          });
+          const commitMessageLines = commits
+            .filter(({ parents }) =>  parents.length === 1)
+            .map(({ sha, commit }) => [
+              sha.slice(0, 7),
+              commit.message.split("\n")[0],
+            ].join(" "));
+          const commitBody = `<div class="description-of-commits">
+
+          ${commitMessageLines.join("\n")}
+          </div><!-- description-of-commits -->`;
+          
+          const exists = /<div class="description-of-commits">/.test(pr.body);
+          const nextBody = exists
+            ? pr.body.replace(/<div class="description-of-commits">[\w\W\s\n]*<\/div><!-- description-of-commits -->/, commitBody)
+            : `${pr.body ?? ""}\n${commitBody}\n`;
+          await github.rest.pulls.update({
+            owner,
+            repo,
+            pull_number: pr.number,
+            body: nextBody,
+          });
+        result-encoding: string
