@@ -1,0 +1,101 @@
+name: ensure pull request
+description: ensure pull request
+
+inputs:
+  base-branch:
+    required: true
+    type: string
+  head-branch:
+    required: true
+    type: string
+  title:
+    type: string
+    default: ""
+  summary:
+    type: string
+    default: ""
+
+outputs:
+  result:
+    value: ${{ steps.create-pr.outputs.result }}
+
+runs:
+  using: composite
+  steps:
+    - name: get params
+      id: get-params
+      uses: actions/github-script@v8
+      with:
+        script: |
+          const [owner, repo] = `${{ github.repository }}`.split("/");
+          const head = `${{ inputs.head-branch }}`;
+          const base = `${{ inputs.base-branch }}`;
+          const title = `${{ inputs.title }}` || head;
+          const summaryLine = `${{ inputs.summary }}`;
+          return {
+            owner,
+            repo,
+            head,
+            base,
+            title,
+            summaryLine,
+          };
+        result-encoding: json
+    - name: get existing PRs
+      id: get-existing-prs
+      uses: actions/github-script@v8
+      with:
+        script: |
+          const {
+            owner,
+            repo,
+            head,
+            base,
+          } = ${{ steps.get-params.outputs.result }};
+          const { data: pullRequests } = await github.rest.pulls.list({
+            owner,
+            repo,
+            state: "open",
+            head: `${owner}:${head}`,
+            base,
+          });
+          return {
+            pullRequests,
+          };
+        result-encoding: json
+    - name: ensure PR
+      id: ensure-pr
+      uses: actions/github-script@v8
+      with:
+        script: |
+          const { pullRequests } = ${{ steps.get-existing-prs.outputs.result }};
+          if(pullRequests.length > 0) {
+            return pullRequests[0].number;
+          }
+
+          const {
+            owner,
+            repo,
+            head,
+            base,
+            title,
+            summaryLine,
+          } = ${{ steps.get-params.outputs.result }};
+          const { data: pr } = await github.rest.pulls.create({
+            owner,
+            repo,
+            head,
+            base,
+            title,
+          });
+          const body = [
+            ...(Boolean(summaryLine) ? [summaryLine, ""] : []),
+          ].join("\n");
+          await github.rest.pulls.update({
+            owner,
+            repo,
+            pull_number: pr.number,
+            body,
+          });
+          return pr.number;
+        result-encoding: string
